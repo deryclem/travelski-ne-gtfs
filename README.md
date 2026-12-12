@@ -16,10 +16,14 @@ See `feed_info.txt` in the zip for the date range and `feed_version` (generation
 
 ## Trains
 
-Two lines, each running once a week in each direction during the ski season: out on Friday night, back on Saturday night.
+Each line runs once a week in each direction during the ski season: out on Friday night, back on Saturday night.
 
-- **Paris**: Paris Gare d'Austerlitz → Albertville → Moûtiers → Aime-La Plagne → Landry → Bourg-Saint-Maurice
-- **Benelux**: Amsterdam Centraal → Rotterdam Centraal → Anvers-Central (Antwerpen-Centraal) → Bruxelles-Midi → Albertville → Moûtiers → Aime-La Plagne → Bourg-Saint-Maurice
+- **Paris** (running): Paris Gare d'Austerlitz → Albertville → Moûtiers → Aime-La Plagne → Landry → Bourg-Saint-Maurice
+- **Benelux** (suspended): Amsterdam Centraal → Rotterdam Centraal → Anvers-Central (Antwerpen-Centraal) → Bruxelles-Midi → Albertville → Moûtiers → Aime-La Plagne → Bourg-Saint-Maurice
+
+The Benelux line was due to start on 18 December 2026, but its first rotations (18-19 and 25-26 December) were cancelled because of a problem with the traction provider, and nothing is guaranteed beyond that. Its offers disappeared from Travelski's API on 10 December 2026, so the feed currently only contains the Paris line. The line comes back in the feed by itself if the offers reappear.
+
+The returns of 20 and 27 March 2027 arrive at Paris Bercy Bourgogne-Pays d'Auvergne instead of Austerlitz, as Travelski announces on its page and in the API (`arrivalStationVariant`).
 
 The trains are run by [Pegasus Trains](https://pegasus-trains.com) for Travelski.
 
@@ -48,8 +52,8 @@ About two dozen HTTP requests, a few seconds end to end. Runs automatically ever
 ## Limitations
 
 - **Boarding and alighting only.** Travelski sells tickets from the hubs to the Alps and back, never between two hubs or two Alpine stations. So on the way out hub stops are pickup-only and Alpine stops (Albertville and Landry included) are drop-off-only, and the reverse on the way back, and each stop has a single time (the one printed on the ticket), with no separate arrival and departure.
-- **Landry is Paris only.** Only the Paris train calls at Landry.
-- **Sold-out legs might drop out.** Each offer carries a `stock` count, and it's not known yet whether sold-out offers stay listed. If they don't and every combination involving a given stop on a given date sold out, that stop would disappear from that date's trip. The trip itself stays, since other pairs still describe it.
+- **Landry is Paris only.** Only the Paris train calls at Landry (the cancelled Benelux train was also announced to stop there, but the API never sold it).
+- **Sold-out legs probably drop out.** Each offer carries a `stock` count, and none has been seen at 0 so far, so sold-out offers are most likely removed from the API. If every combination involving a given stop on a given date sells out, that stop would disappear from that date's trip. The trip itself stays, since other pairs still describe it.
 - No fares: prices are dynamic and mostly bundled with accommodation.
 - No shapes: the only stops known are hours apart (Bruxelles → Moûtiers is one hop), and the actual routing isn't published, so map-matching would only guess the path.
 

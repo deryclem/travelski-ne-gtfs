@@ -72,7 +72,10 @@ ROUTE_TEXT_COLOR = "FFFFFF"
 # an unknown code makes the run fail rather than write an orphan stop_id.
 STATIONS = {
     "PAZ": {"name": "Paris Gare d'Austerlitz",               "uic": "8754700", "url": "https://www.garesetconnexions.sncf/fr/gares-services/paris-austerlitz", "lat": 48.842222, "lon": 2.365833, "timezone": "Europe/Paris"},      # Q734017
-    "AMS": {"name": "Amsterdam Centraal",                    "uic": "8400058", "url": "https://www.ns.nl/stationsinformatie/asd/amsterdam-centraal", "lat": 52.378950, "lon": 4.900160, "timezone": "Europe/Amsterdam"},  # Q50719
+    # Arrival of the returns on 20 and 27 March 2027 only (API "arrivalStationVariant").
+    # "line_hub" keeps those trips on the Paris line instead of creating a TNE-PBER one.
+    "PBER": {"name": "Paris Bercy Bourgogne-Pays d'Auvergne", "uic": "8768666", "url": "https://www.garesetconnexions.sncf/fr/gares-services/paris-bercy-bourgogne-pays-dauvergne", "lat": 48.839039, "lon": 2.383081, "timezone": "Europe/Paris", "line_hub": "PAZ"},  # Q261320
+    "AMS": {"name": "Amsterdam Centraal",                 "uic": "8400058", "url": "https://www.ns.nl/stationsinformatie/asd/amsterdam-centraal", "lat": 52.378950, "lon": 4.900160, "timezone": "Europe/Amsterdam"},  # Q50719
     "RTM": {"name": "Rotterdam Centraal",                    "uic": "8400530", "url": "https://www.ns.nl/stationsinformatie/rtd/rotterdam-centraal", "lat": 51.925000, "lon": 4.469444, "timezone": "Europe/Amsterdam"},  # Q801388
     "ANR": {"name": "Anvers-Central",                        "uic": "8821006", "url": "https://www.b-europe.com/FR/Gares/Antwerpen-Centraal", "lat": 51.216944, "lon": 4.421111, "timezone": "Europe/Brussels",    # Q800398
             "translations": {"nl": "Antwerpen-Centraal", "en": "Anvers-Central / Antwerpen-Centraal"}},
@@ -137,9 +140,13 @@ def extract_legs(rows: list[dict]) -> set[tuple]:
             leg = row.get(side)
             if not leg:
                 continue
+            # Some returns end at another station of the same city, e.g.
+            # {"code": "PBER", "name": "Gare de Paris Bercy"} instead of Austerlitz.
+            variant = leg.get("arrivalStationVariant")
+            arrival = variant["code"] if variant else leg["arrivalLocation"]
             legs.add((
                 leg["departureLocation"], leg["departureDate"][:10], leg["departureTime"],
-                leg["arrivalLocation"],   leg["arrivalDate"][:10],   leg["arrivalTime"],
+                arrival,                  leg["arrivalDate"][:10],   leg["arrivalTime"],
             ))
     return legs
 
@@ -250,6 +257,7 @@ def build_variants(trains: list[dict]) -> list[dict]:
         stations = [stop[0] for stop in pattern["stop_times"]]
         outbound = stations[-1] in TARENTAISE
         hub = stations[0] if outbound else stations[-1]  # the far end of the line, e.g. PAZ or AMS
+        hub = STATIONS[hub].get("line_hub", hub)         # Bercy returns belong to the Paris line
         route_id = f"TNE-{hub}"
 
         counters[route_id, outbound] = counters.get((route_id, outbound), 0) + 1
