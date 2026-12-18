@@ -93,6 +93,14 @@ STATIONS = {
 # direction 0 (outbound, Friday night), trains leaving them direction 1.
 TARENTAISE = {"XAV", "XMO", "XAP", "XHPG", "XBM"}
 
+# Train numbers are not in the API. Two numbers cover the whole line: 5701 for
+# the outbound (Paris → Bourg-Saint-Maurice), 5700 for the return. Read on the SNCF
+# departure board (18 Dec 2026) and consistent with the web; same numbers in 2025/26.
+TRAIN_NUMBERS = {
+    ("TNE-PAZ", 0): "5701",
+    ("TNE-PAZ", 1): "5700",
+}
+
 
 # ── Fetching data from the Travelski API ──────────────────────────────────────
 
@@ -334,13 +342,14 @@ def build_routes_file(variants: list[dict]) -> str:
 def build_trips_file(variants: list[dict]) -> str:
     rows = [
         [
-            v["route_id"], v["id"], v["id"], STATIONS[v["stop_times"][-1][0]]["name"], v["direction"],
+            v["route_id"], v["id"], v["id"], STATIONS[v["stop_times"][-1][0]]["name"],
+            TRAIN_NUMBERS.get((v["route_id"], v["direction"]), ""), v["direction"],
             2,  # wheelchair_accessible: 2 = no (Travelski: steps, corridors and cabins too narrow for a wheelchair)
         ]
         for v in variants
     ]
     return make_csv(
-        ["route_id", "service_id", "trip_id", "trip_headsign", "direction_id", "wheelchair_accessible"],
+        ["route_id", "service_id", "trip_id", "trip_headsign", "trip_short_name", "direction_id", "wheelchair_accessible"],
         rows,
     )
 
@@ -446,7 +455,6 @@ def main():
     trains = group_into_trains(legs)
     print(f"{len(legs)} legs → {len(trains)} trains\n")
     variants = build_variants(trains)
-
     print("\nBuilding GTFS…")
     files = build_gtfs(variants)
 
