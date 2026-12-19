@@ -94,11 +94,11 @@ STATIONS = {
 TARENTAISE = {"XAV", "XMO", "XAP", "XHPG", "XBM"}
 
 # Train numbers are not in the API. Two numbers cover the whole line: 5701 for
-# the outbound (Paris → Bourg-Saint-Maurice), 5700 for the return. Read on the SNCF
+# the outbound (Paris → Bourg-Saint-Maurice), 4880 for the return. Read on the SNCF
 # departure board (18 Dec 2026) and consistent with the web; same numbers in 2025/26.
 TRAIN_NUMBERS = {
     ("TNE-PAZ", 0): "5701",
-    ("TNE-PAZ", 1): "5700",
+    ("TNE-PAZ", 1): "4880",
 }
 
 
@@ -235,12 +235,40 @@ def to_gtfs_time(moment: datetime, origin: datetime) -> str:
     return f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
 
 
-def build_variants(trains: list[dict]) -> list[dict]:
+def load_past_patterns(path: Path) -> dict:
+    """
+    Read the previous feed and return its timetables, restricted to service
+    dates before today. The API drops departures once they have left, so
+    without this every regeneration would erase the trips already run.
+    """
+    if not path.exists():
+        return {}
+    with zipfile.ZipFile(path) as z:
+        rows = lambda name: list(csv.DictReader(io.StringIO(z.read(name).decode("utf-8"))))
+        trip_stops, service_dates = {}, {}
+        for r in rows("stop_times.txt"):
+            trip_stops.setdefault(r["trip_id"], []).append(
+                (int(r["stop_sequence"]), r["stop_id"], r["departure_time"],
+                 int(r["pickup_type"]), int(r["drop_off_type"])))
+        for r in rows("calendar_dates.txt"):
+            day = datetime.strptime(r["date"], "%Y%m%d").date()
+            if day <= date.today():
+                service_dates.setdefault(r["service_id"], []).append(day)
+
+    past = {}
+    for trip_id, dates in service_dates.items():
+        stop_times = tuple((st, t, pu, do) for _, st, t, pu, do in sorted(trip_stops[trip_id]))
+        past[stop_times] = {"stop_times": stop_times, "dates": sorted(set(dates))}
+    return past
+
+
+def build_variants(trains: list[dict], past: dict | None = None) -> list[dict]:
     """
     Turn each train into GTFS stop times, then group trains running the
     exact same timetable on different dates into one trip variant.
     """
-    by_pattern = {}
+    by_pattern = {k: {"stop_times": v["stop_times"], "dates": list(v["dates"])}
+                  for k, v in (past or {}).items()}
     for train in trains:
         stops = train["stops"]
         first_departure = stops[0]["time"].astimezone(ZoneInfo(AGENCY_TIMEZONE))
@@ -257,7 +285,8 @@ def build_variants(trains: list[dict]) -> list[dict]:
             for stop in stops
         )
         entry = by_pattern.setdefault(stop_times, {"stop_times": stop_times, "dates": []})
-        entry["dates"].append(service_date)
+        if service_date not in entry["dates"]:
+            entry["dates"].append(service_date)
 
     variants = []
     counters = {}
@@ -454,7 +483,7 @@ def main():
 
     trains = group_into_trains(legs)
     print(f"{len(legs)} legs → {len(trains)} trains\n")
-    variants = build_variants(trains)
+    variants = build_variants(trains, load_past_patterns(OUTPUT_ZIP))
     print("\nBuilding GTFS…")
     files = build_gtfs(variants)
 
